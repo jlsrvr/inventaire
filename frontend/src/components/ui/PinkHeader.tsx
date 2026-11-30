@@ -12,7 +12,7 @@ export function PinkHeader({ variant = 'app', children }: { variant?: 'app' | 'l
   return <header className={`bg-primary text-on-primary ${layout}`}>{children}</header>
 }
 
-/** « Le Jadis » eyebrow, big title, optional line under it. */
+/** Big title with an optional line under it. */
 export function HeaderTitle({
   title,
   subtitle,
@@ -25,9 +25,6 @@ export function HeaderTitle({
   const app = size === 'app'
   return (
     <div className={`flex flex-col ${app ? 'gap-1' : 'gap-1.5'}`}>
-      <span className={`font-semibold text-on-primary-muted ${app ? 'text-[15px]' : 'text-base'}`}>
-        Le Jadis
-      </span>
       <h1
         className={`m-0 leading-none font-extrabold tracking-[-0.03em] ${app ? 'text-[38px]' : 'text-[40px]'}`}
       >

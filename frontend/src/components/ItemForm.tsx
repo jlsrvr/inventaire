@@ -22,14 +22,17 @@ export interface ItemFormValues {
 /** Modifier l'article / Nouvel article, as a slide-up sheet. */
 export function ItemForm({
   initial,
+  initialName,
   onSave,
   onClose,
 }: {
   initial?: LocalItem
+  /** Prefills the name of a new article, e.g. with what was searched. */
+  initialName?: string
   onSave: (values: ItemFormValues) => void
   onClose: () => void
 }) {
-  const [name, setName] = useState(initial?.name ?? '')
+  const [name, setName] = useState(initial?.name ?? initialName ?? '')
   // A new article starts with no category: the user must pick one (DESIGN_GAP D5).
   const [category, setCategory] = useState(initial?.category ?? '')
   const [quantityText, setQuantityText] = useState(toEditableQuantity(initial?.quantity ?? 1))

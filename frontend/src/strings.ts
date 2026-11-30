@@ -23,6 +23,7 @@ export const strings = {
   searchLabel: 'Rechercher un article',
   searchPlaceholder: 'Rechercher un article',
   addItem: 'Ajouter un article',
+  addNamed: (name: string) => `Ajouter « ${name} »`,
   filterLabel: 'Filtrer les articles',
   lastSynced: (when: string) => `Mis à jour ${when}`,
   neverSynced: 'Pas encore synchronisé',

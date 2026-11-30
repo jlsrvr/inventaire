@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, setMeta, saveItem } from './db'
 import { strings } from './strings'
@@ -185,5 +185,65 @@ describe('App', () => {
     await screen.findByRole('dialog', { name: strings.helpTitle })
     expect(screen.queryByRole('button', { name: strings.installTitle })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: strings.installTitle })).not.toBeInTheDocument()
+  })
+
+  describe('add button', () => {
+    function search(text: string) {
+      fireEvent.change(screen.getByRole('searchbox', { name: strings.searchLabel }), {
+        target: { value: text },
+      })
+    }
+
+    it('is hidden while the search is empty', async () => {
+      await enrolAs('John')
+      await saveItem({ name: 'Café', quantity: 3 }, 'John')
+
+      render(<App />)
+      await screen.findByText('Café')
+      expect(screen.queryByRole('button', { name: /Ajouter/ })).not.toBeInTheDocument()
+    })
+
+    it('shows when the inventory is empty, so the first item can be added', async () => {
+      await enrolAs('John')
+
+      render(<App />)
+      expect(await screen.findByRole('button', { name: strings.addItem })).toBeInTheDocument()
+    })
+
+    it('offers to add the searched name when nothing matches, prefilled in the form', async () => {
+      await enrolAs('John')
+      await saveItem({ name: 'Café', quantity: 3 }, 'John')
+
+      render(<App />)
+      await screen.findByText('Café')
+      search('  Lait de coco ')
+      expect(screen.getByText(strings.noResults)).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: strings.addNamed('Lait de coco') }))
+      await screen.findByRole('dialog', { name: strings.formAddTitle })
+      expect(screen.getByRole('textbox', { name: strings.name })).toHaveValue('Lait de coco')
+    })
+
+    it('still offers to add when results only partly match the search', async () => {
+      await enrolAs('John')
+      await saveItem({ name: 'Café soluble', quantity: 1 }, 'John')
+
+      render(<App />)
+      await screen.findByText('Café soluble')
+      search('Café')
+      expect(screen.getByText('Café soluble')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: strings.addNamed('Café') })).toBeInTheDocument()
+    })
+
+    it('is hidden when an item already has that exact name, ignoring accents, case and the category filter', async () => {
+      await enrolAs('John')
+      await saveItem({ name: 'Café', category: 'alimentation', quantity: 3 }, 'John')
+
+      render(<App />)
+      await screen.findByText('Café')
+      fireEvent.click(screen.getByRole('button', { name: 'Boissons' }))
+      search('CAFE')
+      expect(screen.queryByRole('button', { name: /Ajouter/ })).not.toBeInTheDocument()
+    })
   })
 })

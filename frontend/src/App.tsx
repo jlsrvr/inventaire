@@ -90,6 +90,7 @@ function App() {
 
   const emptyCount = useMemo(() => items.filter((item) => item.quantity === 0).length, [items])
 
+  const searchText = search.trim()
   const groups = useMemo(() => {
     const term = normalise(search.trim())
     const visible = items
@@ -103,6 +104,15 @@ function App() {
       items: visible.filter((item) => groupOf(item) === slug),
     })).filter((group) => group.items.length > 0)
   }, [items, search, filter])
+
+  // Search first, add second: the add button only appears once a search finds no
+  // item with exactly that name (ignoring the category filter), or when the
+  // inventory is still empty. Keeps duplicates down without blocking them.
+  const exactMatch = useMemo(() => {
+    const term = normalise(searchText)
+    return term !== '' && items.some((item) => item.search_name === term)
+  }, [items, searchText])
+  const showAdd = searchText ? !exactMatch : items.length === 0
 
   if (me === undefined) return null
   if (!enrolled) {
@@ -228,7 +238,7 @@ function App() {
         </div>
       </div>
 
-      <main className="flex flex-1 flex-col gap-4 px-5 pt-1 pb-4">
+      <main className="flex flex-1 flex-col gap-4 px-5 pt-1 pb-[calc(16px+env(safe-area-inset-bottom))]">
         {groups.length === 0 ? (
           <p className="mt-8 text-center text-text-muted">{emptyMessage}</p>
         ) : (
@@ -248,18 +258,18 @@ function App() {
             </section>
           ))
         )}
+        {showAdd && (
+          <PrimaryButton onClick={() => setEditing('new')}>
+            <PlusIcon size={22} />
+            {searchText ? strings.addNamed(searchText) : strings.addItem}
+          </PrimaryButton>
+        )}
       </main>
-
-      <div className="sticky bottom-0 border-t border-divider-strong bg-background px-5 pt-3.5 pb-[calc(28px+env(safe-area-inset-bottom))]">
-        <PrimaryButton onClick={() => setEditing('new')}>
-          <PlusIcon size={22} />
-          {strings.addItem}
-        </PrimaryButton>
-      </div>
 
       {editing && (
         <ItemForm
           initial={editing === 'new' ? undefined : editing}
+          initialName={editing === 'new' ? searchText : undefined}
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />
