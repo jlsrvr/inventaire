@@ -1,8 +1,8 @@
 import { strings } from '../strings'
 import { Sheet } from './ui/Sheet'
 
-/** Aide sheet: how sync works, in three steps, and the one thing not to do. */
-export function HelpSheet({ onClose }: { onClose: () => void }) {
+/** Aide sheet: how sync works, in three steps, the one thing not to do, and how to install. */
+export function HelpSheet({ onClose, onInstall }: { onClose: () => void; onInstall?: () => void }) {
   return (
     <Sheet title={strings.helpTitle} onClose={onClose}>
       <section className="flex flex-col gap-1.5" aria-labelledby="help-how-title">
@@ -28,6 +28,15 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
         <p className="m-0 text-sm leading-[1.4] font-medium text-text-muted">{strings.helpConflictNote}</p>
       </section>
       <p className="m-0 text-sm leading-[1.4] font-medium">{strings.helpWarning}</p>
+      {onInstall && (
+        <button
+          type="button"
+          className="h-12 rounded-control bg-tint font-bold text-primary-dark"
+          onClick={onInstall}
+        >
+          {strings.installTitle}
+        </button>
+      )}
     </Sheet>
   )
 }

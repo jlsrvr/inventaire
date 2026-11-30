@@ -2,7 +2,7 @@ import type { CategorySlug } from './lib/categories'
 
 // All user-facing French copy lives here — nothing hard-coded in components.
 export const strings = {
-  appName: 'Inventaire',
+  appName: 'Jadisventaire',
   // Enrolment
   enrolTagline: 'Ce qu’il y a au chalet, pour savoir quoi acheter avant de monter.',
   enrolHelp: 'Pas de mot de passe ? Demandez-le à la personne qui vous a envoyé le lien.',
@@ -121,6 +121,25 @@ export const strings = {
   helpConflictNote: 'Si deux personnes comptent le même article, l’application s’en occupe toute seule.',
   helpWarning:
     'Ne supprimez pas l’application avant d’avoir du réseau : les changements pas encore envoyés seraient perdus.',
+  // Installation
+  installTitle: 'Installer l’application',
+  installWhy:
+    'Installée, l’application s’ouvre sans réseau et garde vos changements en sécurité jusqu’à leur envoi.',
+  installAction: 'Installer',
+  installLater: 'Plus tard',
+  installIosSteps: [
+    { title: 'Ouvrez cette page dans Safari', body: 'Pas depuis une autre application (Messages, WhatsApp…).' },
+    { title: 'Touchez le bouton Partager', body: 'Le carré avec une flèche vers le haut, en bas ou en haut de l’écran.' },
+    { title: 'Choisissez « Sur l’écran d’accueil »', body: 'Faites défiler la liste si besoin.' },
+    { title: 'Touchez « Ajouter »', body: 'L’icône Jadisventaire apparaît sur votre écran d’accueil.' },
+  ],
+  installManualSteps: [
+    { title: 'Ouvrez le menu du navigateur', body: 'Les trois points ou les trois traits, en haut ou en bas de l’écran.' },
+    {
+      title: 'Choisissez « Installer » ou « Ajouter à l’écran d’accueil »',
+      body: 'L’icône Jadisventaire apparaît avec vos autres applications.',
+    },
+  ],
   // PWA
   updateAvailable: 'Une nouvelle version est disponible.',
   reload: 'Recharger',

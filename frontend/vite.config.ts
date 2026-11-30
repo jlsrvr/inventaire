@@ -11,10 +11,10 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.ico', 'favicon.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Inventaire',
-        short_name: 'Inventaire',
+        name: 'Jadisventaire',
+        short_name: 'Jadisventaire',
         description: "Inventaire hors ligne pour la maison de vacances",
         theme_color: '#be185d',
         background_color: '#fdf2f8',

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { db, getMeta, saveItem, adjustQuantity, type LocalItem } from './db'
+import { db, getMeta, setMeta, saveItem, adjustQuantity, type LocalItem } from './db'
 import { normalise } from './lib/normalise'
 import { formatRelativeMoment } from './lib/formatDate'
 import { LAST_SYNCED_AT } from './lib/sync'
@@ -12,6 +12,7 @@ import { Enrol } from './components/Enrol'
 import { SyncButton } from './components/SyncButton'
 import { SyncSheet } from './components/SyncSheet'
 import { HelpSheet } from './components/HelpSheet'
+import { InstallSheet } from './components/InstallSheet'
 import { ItemForm, type ItemFormValues } from './components/ItemForm'
 import { Card } from './components/ui/Card'
 import { Chip } from './components/ui/Chip'
@@ -22,6 +23,8 @@ import { PrimaryButton } from './components/ui/PrimaryButton'
 import { PlusIcon, SearchIcon } from './components/ui/icons'
 import { useOnline } from './hooks/useOnline'
 import { useSync } from './hooks/useSync'
+import { useInstall } from './hooks/useInstall'
+import { INSTALL_PROMPT_SHOWN, promptInstall } from './lib/install'
 
 type Filter = 'all' | 'empty' | CategorySlug
 
@@ -47,7 +50,7 @@ function App() {
   const [filter, setFilter] = useState<Filter>('all')
   const [editing, setEditing] = useState<LocalItem | 'new' | null>(null)
   const [reenrolling, setReenrolling] = useState(false)
-  const [sheet, setSheet] = useState<'sync' | 'help' | null>(null)
+  const [sheet, setSheet] = useState<'sync' | 'help' | 'install' | null>(null)
 
   const online = useOnline()
   const { syncing, error: syncError, requestSync, syncNow } = useSync(enrolled)
@@ -56,6 +59,20 @@ function App() {
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW()
+
+  const install = useInstall()
+  // Wrapped so "still loading" (undefined) differs from "never shown" (false).
+  const installPrompt = useLiveQuery(async () => ({
+    shown: (await getMeta<boolean>(INSTALL_PROMPT_SHOWN)) === true,
+  }))
+  // Pop the install sheet once, the first time an enrolled user opens the app in
+  // a browser. Flagged on opening, so it never pops twice, even if killed.
+  const shouldPopInstall =
+    enrolled && !install.installed && installPrompt !== undefined && !installPrompt.shown
+  useEffect(() => {
+    if (!shouldPopInstall) return
+    void setMeta(INSTALL_PROMPT_SHOWN, true).then(() => setSheet((current) => current ?? 'install'))
+  }, [shouldPopInstall])
 
   const items = useLiveQuery(() => db.items.toArray(), [], EMPTY_ITEMS) ?? EMPTY_ITEMS
   // Unsent rows, newest change first: the badge, the banner and the Sync list.
@@ -263,7 +280,22 @@ function App() {
         />
       )}
 
-      {sheet === 'help' && <HelpSheet onClose={() => setSheet(null)} />}
+      {sheet === 'help' && (
+        <HelpSheet
+          onClose={() => setSheet(null)}
+          onInstall={install.installed ? undefined : () => setSheet('install')}
+        />
+      )}
+
+      {sheet === 'install' && (
+        <InstallSheet
+          mode={install.mode}
+          onClose={() => setSheet(null)}
+          onInstall={async () => {
+            if ((await promptInstall()) === 'accepted') setSheet(null)
+          }}
+        />
+      )}
 
       {reenrolling && (
         <Enrol

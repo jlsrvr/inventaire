@@ -15,6 +15,7 @@ vi.mock('./lib/sync', async (importOriginal) => ({
 
 import App from './App'
 import { Unauthorized } from './lib/sync'
+import { INSTALL_PROMPT_SHOWN } from './lib/install'
 
 function setOnline(value: boolean) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => value })
@@ -28,11 +29,24 @@ beforeEach(async () => {
   setOnline(true)
 })
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  setStandalone(false)
+})
 
-async function enrolAs(name: string) {
+/** By default the one-time install sheet counts as already shown, so it stays out of the way. */
+async function enrolAs(name: string, { installPromptShown = true } = {}) {
   await setMeta('token', 't')
   await setMeta('firstName', name)
+  if (installPromptShown) await setMeta(INSTALL_PROMPT_SHOWN, true)
+}
+
+function setStandalone(value: boolean) {
+  window.matchMedia = ((query: string) => ({
+    matches: value && query === '(display-mode: standalone)',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
 }
 
 describe('App', () => {
@@ -142,5 +156,34 @@ describe('App', () => {
 
     act(() => screen.getByRole('button', { name: strings.plusOne('Café') }).click())
     await waitFor(() => expect(syncMock).toHaveBeenCalledTimes(2), { timeout: 3000 })
+  })
+
+  it('pops the install sheet once, then keeps it in the help', async () => {
+    await enrolAs('John', { installPromptShown: false })
+    const { unmount } = render(<App />)
+    expect(await screen.findByRole('dialog', { name: strings.installTitle })).toBeInTheDocument()
+    act(() => screen.getByRole('button', { name: strings.installLater }).click())
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: strings.installTitle })).not.toBeInTheDocument(),
+    )
+    unmount()
+
+    render(<App />)
+    const help = await screen.findByRole('button', { name: strings.helpTitle })
+    expect(screen.queryByRole('dialog', { name: strings.installTitle })).not.toBeInTheDocument()
+    act(() => help.click())
+    act(() => screen.getByRole('button', { name: strings.installTitle }).click())
+    expect(await screen.findByRole('dialog', { name: strings.installTitle })).toBeInTheDocument()
+  })
+
+  it('never offers installing inside the installed app', async () => {
+    setStandalone(true)
+    await enrolAs('John', { installPromptShown: false })
+    render(<App />)
+    const help = await screen.findByRole('button', { name: strings.helpTitle })
+    act(() => help.click())
+    await screen.findByRole('dialog', { name: strings.helpTitle })
+    expect(screen.queryByRole('button', { name: strings.installTitle })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: strings.installTitle })).not.toBeInTheDocument()
   })
 })
