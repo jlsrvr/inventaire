@@ -34,7 +34,6 @@ afterEach(() => {
   setStandalone(false)
 })
 
-/** By default the one-time install sheet counts as already shown, so it stays out of the way. */
 async function enrolAs(name: string, { installPromptShown = true } = {}) {
   await setMeta('token', 't')
   await setMeta('firstName', name)
@@ -81,7 +80,8 @@ describe('App', () => {
   })
 
   it('counts unsent changes on the sync button and lists them in the sheet', async () => {
-    syncMock.mockReturnValue(new Promise(() => {})) // keep them unsent
+    const syncThatNeverFinishes = new Promise<void>(() => {})
+    syncMock.mockReturnValue(syncThatNeverFinishes)
     await enrolAs('John')
     await saveItem({ name: 'Café', quantity: 3 }, 'John')
     act(() => setOnline(false))
@@ -235,15 +235,15 @@ describe('App', () => {
       expect(screen.getByRole('button', { name: strings.addNamed('Café') })).toBeInTheDocument()
     })
 
-    it('is hidden when an item already has that exact name, ignoring accents, case and the category filter', async () => {
+    it('shows as soon as the search has text, even when an item has that exact name', async () => {
       await enrolAs('John')
-      await saveItem({ name: 'Café', category: 'alimentation', quantity: 3 }, 'John')
+      await saveItem({ name: 'Café', quantity: 3 }, 'John')
 
       render(<App />)
       await screen.findByText('Café')
-      fireEvent.click(screen.getByRole('button', { name: 'Boissons' }))
-      search('CAFE')
-      expect(screen.queryByRole('button', { name: /Ajouter/ })).not.toBeInTheDocument()
+      search('Café')
+      expect(screen.getByText('Café')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: strings.addNamed('Café') })).toBeInTheDocument()
     })
   })
 })

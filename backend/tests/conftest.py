@@ -1,6 +1,5 @@
 import os
 
-# Tests use the dev passphrase/token; must be set before `config` is imported.
 os.environ.setdefault("INVENTAIRE_DEV", "1")
 
 import pytest  # noqa: E402
@@ -13,12 +12,11 @@ from main import app  # noqa: E402
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    # Each test gets a fresh SQLite file; the `with` block runs the lifespan
-    # startup so init_db() creates the schema.
-    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "test.db"))
+    fresh_db_path = tmp_path / "test.db"
+    monkeypatch.setattr(config, "DB_PATH", str(fresh_db_path))
     main.reset_auth_failures()
-    with TestClient(app) as c:
-        yield c
+    with TestClient(app) as client_with_lifespan_started:
+        yield client_with_lifespan_started
 
 
 @pytest.fixture

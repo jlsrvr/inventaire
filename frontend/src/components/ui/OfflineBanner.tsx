@@ -1,7 +1,6 @@
 import { strings } from '../../strings'
 import { DownloadIcon } from './icons'
 
-/** Black banner shown only while offline. Positioning is up to the screen. */
 export function OfflineBanner({ pendingCount, className = '' }: { pendingCount: number; className?: string }) {
   return (
     <div

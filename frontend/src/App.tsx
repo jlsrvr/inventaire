@@ -30,20 +30,22 @@ type Filter = 'all' | 'empty' | CategorySlug
 
 const EMPTY_ITEMS: LocalItem[] = []
 
-/** Items whose category isn't a known slug are shown with « Autres ». */
-function groupOf(item: LocalItem): CategorySlug {
+function byNewestChangeFirst(a: LocalItem, b: LocalItem) {
+  return b.updated_at.localeCompare(a.updated_at)
+}
+
+function knownCategoryOrDefault(item: LocalItem): CategorySlug {
   return (CATEGORIES as readonly string[]).includes(item.category)
     ? (item.category as CategorySlug)
     : DEFAULT_CATEGORY
 }
 
 function App() {
-  // `undefined` while IndexedDB is still loading — distinct from "not enrolled",
-  // so an enrolled user never sees the enrolment form flash on launch.
-  const me = useLiveQuery(async () => ({
+  const storedEnrolment = useLiveQuery(async () => ({
     firstName: (await getMeta<string>('firstName')) ?? null,
   }))
-  const firstName = me?.firstName ?? null
+  const enrolmentStillLoading = storedEnrolment === undefined
+  const firstName = storedEnrolment?.firstName ?? null
   const enrolled = firstName !== null
 
   const [search, setSearch] = useState('')
@@ -61,31 +63,29 @@ function App() {
   } = useRegisterSW()
 
   const install = useInstall()
-  // Wrapped so "still loading" (undefined) differs from "never shown" (false).
-  const installPrompt = useLiveQuery(async () => ({
+  const storedInstallPrompt = useLiveQuery(async () => ({
     shown: (await getMeta<boolean>(INSTALL_PROMPT_SHOWN)) === true,
   }))
-  // Pop the install sheet once, the first time an enrolled user opens the app in
-  // a browser. Flagged on opening, so it never pops twice, even if killed.
-  const shouldPopInstall =
-    enrolled && !install.installed && installPrompt !== undefined && !installPrompt.shown
+  const installPromptStillLoading = storedInstallPrompt === undefined
+  const installPromptNeverShown = !installPromptStillLoading && !storedInstallPrompt.shown
+  const shouldPopInstallSheet = enrolled && !install.installed && installPromptNeverShown
   useEffect(() => {
-    if (!shouldPopInstall) return
-    void setMeta(INSTALL_PROMPT_SHOWN, true).then(() => setSheet((current) => current ?? 'install'))
-  }, [shouldPopInstall])
+    if (!shouldPopInstallSheet) return
+    async function markShownThenOpen() {
+      await setMeta(INSTALL_PROMPT_SHOWN, true)
+      setSheet((current) => current ?? 'install')
+    }
+    void markShownThenOpen()
+  }, [shouldPopInstallSheet])
 
   const items = useLiveQuery(() => db.items.toArray(), [], EMPTY_ITEMS) ?? EMPTY_ITEMS
-  // Unsent rows, newest change first: the badge, the banner and the Sync list.
-  const pending =
+  const unsentNewestFirst =
     useLiveQuery(
-      async () =>
-        (await db.items.where('dirty').equals(1).toArray()).sort((a, b) =>
-          b.updated_at.localeCompare(a.updated_at),
-        ),
+      async () => (await db.items.where('dirty').equals(1).toArray()).sort(byNewestChangeFirst),
       [],
       EMPTY_ITEMS,
     ) ?? EMPTY_ITEMS
-  const pendingCount = pending.length
+  const pendingCount = unsentNewestFirst.length
   const lastSyncedAt = useLiveQuery(() => getMeta<string>(LAST_SYNCED_AT))
 
   const emptyCount = useMemo(() => items.filter((item) => item.quantity === 0).length, [items])
@@ -96,25 +96,20 @@ function App() {
     const visible = items
       .filter((item) => item.search_name.includes(term))
       .filter((item) =>
-        filter === 'all' ? true : filter === 'empty' ? item.quantity === 0 : groupOf(item) === filter,
+        filter === 'all' ? true : filter === 'empty' ? item.quantity === 0 : knownCategoryOrDefault(item) === filter,
       )
       .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
     return CATEGORIES.map((slug) => ({
       slug,
-      items: visible.filter((item) => groupOf(item) === slug),
+      items: visible.filter((item) => knownCategoryOrDefault(item) === slug),
     })).filter((group) => group.items.length > 0)
   }, [items, search, filter])
 
-  // Search first, add second: the add button only appears once a search finds no
-  // item with exactly that name (ignoring the category filter), or when the
-  // inventory is still empty. Keeps duplicates down without blocking them.
-  const exactMatch = useMemo(() => {
-    const term = normalise(searchText)
-    return term !== '' && items.some((item) => item.search_name === term)
-  }, [items, searchText])
-  const showAdd = searchText ? !exactMatch : items.length === 0
+  const isSearching = searchText !== ''
+  const inventoryEmpty = items.length === 0
+  const showAddButton = isSearching || inventoryEmpty
 
-  if (me === undefined) return null
+  if (enrolmentStillLoading) return null
   if (!enrolled) {
     return <Enrol onEnrolled={() => {}} />
   }
@@ -258,7 +253,7 @@ function App() {
             </section>
           ))
         )}
-        {showAdd && (
+        {showAddButton && (
           <PrimaryButton onClick={() => setEditing('new')}>
             <PlusIcon size={22} />
             {searchText ? strings.addNamed(searchText) : strings.addItem}
@@ -269,7 +264,7 @@ function App() {
       {editing && (
         <ItemForm
           initial={editing === 'new' ? undefined : editing}
-          initialName={editing === 'new' ? searchText : undefined}
+          newItemNamePrefill={editing === 'new' ? searchText : undefined}
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />
@@ -278,7 +273,7 @@ function App() {
       {sheet === 'sync' && (
         <SyncSheet
           status={status}
-          pending={pending}
+          unsentNewestFirst={unsentNewestFirst}
           lastSyncedAt={lastSyncedAt}
           onRetry={syncNow}
           onReenrol={() => {

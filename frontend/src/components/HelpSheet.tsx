@@ -1,7 +1,6 @@
 import { strings } from '../strings'
 import { Sheet } from './ui/Sheet'
 
-/** Aide sheet: how sync works, in three steps, the one thing not to do, and how to install. */
 export function HelpSheet({ onClose, onInstall }: { onClose: () => void; onInstall?: () => void }) {
   return (
     <Sheet title={strings.helpTitle} onClose={onClose}>

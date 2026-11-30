@@ -1,5 +1,3 @@
-"""Deployment safety: secrets must be set explicitly, /auth must resist guessing."""
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -17,17 +15,16 @@ def test_startup_refuses_missing_secrets(monkeypatch, tmp_path):
 
 
 def test_dev_defaults_only_apply_in_dev_mode():
-    assert config.load({}) == (None, None)
-    assert config.load({"INVENTAIRE_DEV": "1"}) == ("chalet", "dev-token")
-    assert config.load(
+    assert config.load_secrets({}) == (None, None)
+    assert config.load_secrets({"INVENTAIRE_DEV": "1"}) == ("chalet", "dev-token")
+    assert config.load_secrets(
         {"INVENTAIRE_PASSPHRASE": "p", "INVENTAIRE_TOKEN": "t"}
     ) == ("p", "t")
 
 
-def test_auth_is_rate_limited_after_repeated_failures(client):
+def test_auth_refuses_even_the_right_passphrase_after_repeated_failures(client):
     for _ in range(main.AUTH_MAX_FAILURES):
         assert client.post("/auth", json={"passphrase": "nope"}).status_code == 401
-    # Even the right passphrase is refused until the window passes.
     resp = client.post("/auth", json={"passphrase": config.PASSPHRASE})
     assert resp.status_code == 429
 

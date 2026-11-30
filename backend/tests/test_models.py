@@ -27,8 +27,7 @@ def test_rejects_negative_quantity():
         )
 
 
-def test_accepts_zero_quantity():
-    # A zeroed item is the shopping list — it must be a valid quantity.
+def test_accepts_zero_quantity_because_zeroed_items_are_the_shopping_list():
     item = ItemChange(
         id=uuid.uuid4(),
         name="Café",
@@ -41,7 +40,6 @@ def test_accepts_zero_quantity():
 
 
 def test_accepts_decimal_quantity():
-    # e.g. 1.5 kg of flour.
     item = ItemChange(
         id=uuid.uuid4(),
         name="Farine",

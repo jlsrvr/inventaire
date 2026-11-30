@@ -1,7 +1,5 @@
 import type { ReactNode, SVGProps } from 'react'
 
-// Paths copied from design-handoff/design/*.dc.html (24×24 stroke icons).
-
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & {
   size?: number
   strokeWidth?: number

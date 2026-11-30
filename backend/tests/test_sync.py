@@ -15,9 +15,6 @@ def make_change(**overrides):
     return change
 
 
-# --- auth -------------------------------------------------------------------
-
-
 def test_auth_accepts_correct_passphrase(client):
     resp = client.post("/auth", json={"passphrase": "chalet"})
     assert resp.status_code == 200
@@ -32,9 +29,6 @@ def test_auth_rejects_wrong_passphrase(client):
 def test_sync_requires_token(client):
     resp = client.post("/sync", json={"since": 0, "changes": []})
     assert resp.status_code in (401, 403)
-
-
-# --- sync -------------------------------------------------------------------
 
 
 def test_sync_inserts_new_item(client, auth_headers):
@@ -62,7 +56,6 @@ def test_sync_rejects_stale_write(client, auth_headers):
     change = make_change(updated_at="2026-08-09T12:00:00Z")
     client.post("/sync", json={"since": 0, "changes": [change]}, headers=auth_headers)
 
-    # Same id, older timestamp → must be rejected, stored value unchanged.
     stale = make_change(
         id=change["id"], name="Thé", updated_at="2026-08-09T11:00:00Z"
     )
@@ -74,7 +67,7 @@ def test_sync_rejects_stale_write(client, auth_headers):
     assert stored["name"] == "Café"
 
 
-def test_sync_accepts_newer_write(client, auth_headers):
+def test_sync_accepts_newer_write_and_gives_it_the_next_seq(client, auth_headers):
     change = make_change(updated_at="2026-08-09T12:00:00Z")
     client.post("/sync", json={"since": 0, "changes": [change]}, headers=auth_headers)
 
@@ -87,7 +80,7 @@ def test_sync_accepts_newer_write(client, auth_headers):
     assert body["rejected"] == []
     stored = [c for c in body["changes"] if c["id"] == change["id"]][0]
     assert stored["name"] == "Thé"
-    assert stored["seq"] == 2  # a new write gets the next seq
+    assert stored["seq"] == 2
 
 
 def test_seq_increases_across_items(client, auth_headers):
@@ -103,7 +96,6 @@ def test_since_cursor_returns_only_newer_rows(client, auth_headers):
     a = make_change()
     client.post("/sync", json={"since": 0, "changes": [a]}, headers=auth_headers)
 
-    # A second client at since=1 pushes nothing and should see nothing new.
     body = client.post(
         "/sync", json={"since": 1, "changes": []}, headers=auth_headers
     ).json()

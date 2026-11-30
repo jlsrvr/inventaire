@@ -21,7 +21,7 @@ const cafe: LocalItem = {
 function renderSheet(props: Partial<Parameters<typeof SyncSheet>[0]> = {}) {
   const handlers = { onRetry: vi.fn(), onReenrol: vi.fn(), onHelp: vi.fn(), onClose: vi.fn() }
   render(
-    <SyncSheet status="offline" pending={[cafe]} lastSyncedAt={undefined} {...handlers} {...props} />,
+    <SyncSheet status="offline" unsentNewestFirst={[cafe]} lastSyncedAt={undefined} {...handlers} {...props} />,
   )
   return handlers
 }
@@ -44,7 +44,7 @@ describe('SyncSheet', () => {
   })
 
   it('says everything is up to date, with nothing to retry or list', () => {
-    renderSheet({ status: 'done', pending: [], lastSyncedAt: new Date().toISOString() })
+    renderSheet({ status: 'done', unsentNewestFirst: [], lastSyncedAt: new Date().toISOString() })
     expect(screen.getByRole('status')).toHaveTextContent(strings.syncDoneTitle)
     expect(screen.getByRole('status')).toHaveTextContent(/Dernier envoi : aujourd’hui à/)
     expect(screen.queryByRole('button', { name: strings.retry })).not.toBeInTheDocument()

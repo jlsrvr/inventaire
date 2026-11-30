@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { formatRelativeMoment, formatShortMoment } from './formatDate'
 
 describe('formatRelativeMoment', () => {
-  // Local-time constructors, so the test doesn't depend on the machine's zone.
-  const now = new Date(2026, 10, 5, 18, 0) // Thursday 5 November 2026, 18:00
+  const thursday5November2026At18hLocalTime = new Date(2026, 10, 5, 18, 0)
+  const now = thursday5November2026At18hLocalTime
 
   it('says today, yesterday, or the weekday within the past week', () => {
     expect(formatRelativeMoment(new Date(2026, 10, 5, 14, 5).toISOString(), now)).toBe(

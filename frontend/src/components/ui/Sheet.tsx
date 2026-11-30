@@ -3,11 +3,6 @@ import { Dialog } from '../Dialog'
 import { strings } from '../../strings'
 import { CloseIcon } from './icons'
 
-/**
- * Slide-up sheet (Modifier, Nouvel article, Synchronisation, Aide). Built on
- * Dialog, so it keeps the focus trap, Escape and backdrop tap to close. The
- * content scrolls once it is taller than the screen (small phones, keyboard).
- */
 export function Sheet({
   title,
   onClose,

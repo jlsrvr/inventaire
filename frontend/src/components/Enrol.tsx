@@ -24,11 +24,6 @@ function LoginField({ label, ...rest }: InputHTMLAttributes<HTMLInputElement> & 
   )
 }
 
-/**
- * First-run enrolment (the Connexion screen), and re-enrolment after the server
- * refuses our token (`reenrol`, a sheet): same fields, first name prefilled.
- * Prénom is kept although the design only shows the password (DESIGN_GAP D3).
- */
 export function Enrol({
   onEnrolled,
   onClose,

@@ -1,6 +1,5 @@
 import type { ButtonHTMLAttributes } from 'react'
 
-/** The big pink call-to-action: « Entrer », « Enregistrer », « Ajouter un article »… */
 export function PrimaryButton({ className = '', type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button

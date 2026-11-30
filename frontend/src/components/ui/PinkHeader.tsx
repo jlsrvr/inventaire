@@ -1,9 +1,5 @@
 import type { ReactNode } from 'react'
 
-/**
- * Pink header with rounded bottom corners. `app` is Inventaire's (title left,
- * actions right); `login` is Connexion's taller, stacked one.
- */
 export function PinkHeader({ variant = 'app', children }: { variant?: 'app' | 'login'; children: ReactNode }) {
   const layout =
     variant === 'app'
@@ -12,7 +8,6 @@ export function PinkHeader({ variant = 'app', children }: { variant?: 'app' | 'l
   return <header className={`bg-primary text-on-primary ${layout}`}>{children}</header>
 }
 
-/** Big title with an optional line under it. */
 export function HeaderTitle({
   title,
   subtitle,

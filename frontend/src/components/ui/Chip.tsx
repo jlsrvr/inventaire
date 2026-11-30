@@ -1,9 +1,5 @@
 import type { ButtonHTMLAttributes } from 'react'
 
-/**
- * Single-choice toggle: the filter chips on Inventaire (`filter`, 40px) and the
- * category grid in the sheets (`category`, 44px). Selected = pink fill.
- */
 export function Chip({
   pressed,
   size = 'filter',

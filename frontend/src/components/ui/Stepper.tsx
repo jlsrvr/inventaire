@@ -1,11 +1,6 @@
 import type { ReactNode } from 'react'
 import { MinusIcon, PlusIcon } from './icons'
 
-/**
- * − / value / + control. `row` is the 44px one in the inventory list, `sheet`
- * the 48px one in the Modifier / Nouvel article quantity row. `value` is a
- * node so the sheets can render a typeable number (decimals, D2).
- */
 export function Stepper({
   value,
   onDecrease,

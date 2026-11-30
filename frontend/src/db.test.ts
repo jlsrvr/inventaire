@@ -49,21 +49,23 @@ describe('saveItem from an edit form', () => {
     const id = await saveItem({ name: 'Café', quantity: 3, category: 'alimentation' }, 'John')
     const base = (await db.items.get(id))!
 
-    // While the form is open, a sync brings in Jane's quantity change.
-    await db.items.update(id, { quantity: 7, dirty: 0 })
+    const quantityJaneSyncedInWhileFormWasOpen = 7
+    await db.items.update(id, { quantity: quantityJaneSyncedInWhileFormWasOpen, dirty: 0 })
 
-    // The user only renamed the item.
-    await saveItem(
-      { id, name: 'Café moulu', quantity: base.quantity, category: base.category, unit: base.unit },
-      'John',
-      base,
-    )
+    const formWithOnlyTheNameChanged = {
+      id,
+      name: 'Café moulu',
+      quantity: base.quantity,
+      category: base.category,
+      unit: base.unit,
+    }
+    await saveItem(formWithOnlyTheNameChanged, 'John', base)
     const row = await db.items.get(id)
     expect(row?.name).toBe('Café moulu')
-    expect(row?.quantity).toBe(7)
+    expect(row?.quantity).toBe(quantityJaneSyncedInWhileFormWasOpen)
   })
 
-  it('saving an unchanged form does not bump updated_at', async () => {
+  it('saving an unchanged form does not bump updated_at, so it cannot win over someone else\'s edit', async () => {
     const id = await saveItem({ name: 'Café', quantity: 3 }, 'John')
     await db.items.update(id, { dirty: 0, updated_at: '2026-01-01T00:00:00.000Z' })
     const base = (await db.items.get(id))!
@@ -121,8 +123,7 @@ describe('search_name index', () => {
 })
 
 describe('synced_quantity (the « before » of an unsent change)', () => {
-  /** A row as it is after a sync: clean, with a server seq. */
-  async function syncedRow(quantity: number): Promise<string> {
+  async function cleanRowWithServerSeq(quantity: number): Promise<string> {
     const id = await saveItem({ name: 'Café', quantity }, 'Jules')
     await db.items.update(id, { dirty: 0, seq: 1, synced_quantity: undefined })
     return id
@@ -134,7 +135,7 @@ describe('synced_quantity (the « before » of an unsent change)', () => {
   })
 
   it('remembers the synced quantity across several unsent edits', async () => {
-    const id = await syncedRow(2)
+    const id = await cleanRowWithServerSeq(2)
     await adjustQuantity(id, -1, 'Jules')
     await adjustQuantity(id, -1, 'Jules')
     const row = (await db.items.get(id))!

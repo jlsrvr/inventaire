@@ -1,4 +1,3 @@
-// Category slugs are ASCII and code-defined; French labels live in strings.ts.
 export const CATEGORIES = [
   'alimentation',
   'boissons',

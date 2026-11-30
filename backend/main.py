@@ -1,6 +1,8 @@
 import hmac
+import sqlite3
 import threading
 import time
+import uuid
 from collections import deque
 from contextlib import asynccontextmanager
 
@@ -17,6 +19,7 @@ from models import (
     AuthRequest,
     AuthResponse,
     Item,
+    ItemChange,
     SyncRequest,
     SyncResponse,
 )
@@ -29,9 +32,9 @@ async def lifespan(app: FastAPI):
     yield
 
 
-# One schema per model (no `-Input`/`-Output` split from the updated_at
-# serializer), so the generated client type names stay stable.
-app = FastAPI(lifespan=lifespan, separate_input_output_schemas=False)
+app = FastAPI(
+    lifespan=lifespan, separate_input_output_schemas=False
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -42,34 +45,28 @@ app.add_middleware(
 )
 
 
-
 @app.exception_handler(RequestValidationError)
-async def validation_error(request: Request, exc: RequestValidationError):
-    # FastAPI's default 422 echoes the offending input back, which itself
-    # crashes when that input is inf/NaN (not representable in JSON). Clients
-    # only need to know where and why, not their own payload repeated.
-    detail = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
-    return JSONResponse(status_code=422, content={"detail": detail})
+async def validation_error_without_input(
+    request: Request, exc: RequestValidationError
+):
+    where_and_why = [
+        {k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": where_and_why})
 
 
 security = HTTPBearer(auto_error=True)
 
 
-def _matches(given: str, expected: str | None) -> bool:
-    # Constant-time, so response timing doesn't leak how much of a guess was right.
+def _constant_time_equals(given: str, expected: str | None) -> bool:
     return expected is not None and hmac.compare_digest(given.encode(), expected.encode())
 
 
 def require_token(creds: HTTPAuthorizationCredentials = Depends(security)) -> None:
-    if not _matches(creds.credentials, config.TOKEN):
+    if not _constant_time_equals(creds.credentials, config.TOKEN):
         raise HTTPException(status_code=401, detail="invalid token")
 
 
-# --- /auth brute-force guard -------------------------------------------------
-# Global, not per IP: behind the reverse proxy every request comes from
-# localhost, and the household enrols a handful of times a year. While someone
-# is guessing, legitimate enrolment waits out the window too — an acceptable
-# trade for a passphrase-only gate.
 AUTH_MAX_FAILURES = 10
 AUTH_WINDOW_SECONDS = 15 * 60
 _auth_failures: deque[float] = deque()
@@ -81,9 +78,14 @@ def reset_auth_failures() -> None:
         _auth_failures.clear()
 
 
+def _drop_expired_auth_failures(now: float) -> None:
+    failures = _auth_failures
+    while failures and now - failures[0] > AUTH_WINDOW_SECONDS:
+        failures.popleft()
+
+
 def _auth_locked_out(now: float) -> bool:
-    while _auth_failures and now - _auth_failures[0] > AUTH_WINDOW_SECONDS:
-        _auth_failures.popleft()
+    _drop_expired_auth_failures(now)
     return len(_auth_failures) >= AUTH_MAX_FAILURES
 
 
@@ -108,10 +110,87 @@ def auth(req: AuthRequest):
     with _auth_lock:
         if _auth_locked_out(now):
             raise HTTPException(status_code=429, detail="too many attempts")
-        if not _matches(req.passphrase, config.PASSPHRASE):
+        if not _constant_time_equals(req.passphrase, config.PASSPHRASE):
             _auth_failures.append(now)
             raise HTTPException(status_code=401, detail="wrong passphrase")
     return AuthResponse(token=config.TOKEN)
+
+
+def _lock_and_read_max_seq(
+    conn: sqlite3.Connection,
+) -> int:
+    conn.execute("BEGIN IMMEDIATE")
+    return conn.execute("SELECT COALESCE(MAX(seq), 0) FROM items").fetchone()[0]
+
+
+def _effective_since(since: int, max_seq: int) -> int:
+    return since if since <= max_seq else 0
+
+
+def _stored_write_is_same_age_or_newer(
+    conn: sqlite3.Connection, item_id: uuid.UUID, incoming_updated_at
+) -> bool:
+    row = conn.execute(
+        "SELECT updated_at FROM items WHERE id = ?", (str(item_id),)
+    ).fetchone()
+    return row is not None and timestamps.parse(row["updated_at"]) >= incoming_updated_at
+
+
+def _upsert_with_seq(
+    conn: sqlite3.Connection, change: ItemChange, updated_at, seq: int
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO items
+            (id, name, category, quantity, unit, updated_at, updated_by, seq)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            name       = excluded.name,
+            category   = excluded.category,
+            quantity   = excluded.quantity,
+            unit       = excluded.unit,
+            updated_at = excluded.updated_at,
+            updated_by = excluded.updated_by,
+            seq        = excluded.seq
+        """,
+        (
+            str(change.id),
+            change.name,
+            change.category,
+            change.quantity,
+            change.unit,
+            timestamps.to_js_iso_string(updated_at),
+            change.updated_by,
+            seq,
+        ),
+    )
+
+
+def _apply_last_write_wins(
+    conn: sqlite3.Connection, changes: list[ItemChange], max_seq: int
+) -> tuple[int, list[uuid.UUID]]:
+    next_seq = max_seq
+    rejected = []
+    for change in changes:
+        updated_at = timestamps.clamp_to_server_time(change.updated_at)
+        if _stored_write_is_same_age_or_newer(conn, change.id, updated_at):
+            rejected.append(change.id)
+            continue
+        next_seq += 1
+        _upsert_with_seq(conn, change, updated_at, next_seq)
+    return next_seq, rejected
+
+
+def _rows_to_return(
+    conn: sqlite3.Connection, since: int, rejected: list[uuid.UUID]
+) -> list[sqlite3.Row]:
+    rejected_ids = list(dict.fromkeys(str(r) for r in rejected))
+    placeholders = ",".join("?" * len(rejected_ids))
+    rejected_ids_clause = f" OR id IN ({placeholders})" if rejected_ids else ""
+    return conn.execute(
+        f"SELECT * FROM items WHERE seq > ?{rejected_ids_clause} ORDER BY seq",
+        (since, *rejected_ids),
+    ).fetchall()
 
 
 @app.post(
@@ -123,70 +202,17 @@ def auth(req: AuthRequest):
 def sync(req: SyncRequest):
     conn = db.connect()
     try:
-        # IMMEDIATE takes the write lock now, before MAX(seq) is read: two
-        # concurrent syncs serialise instead of both computing the same next seq.
-        conn.execute("BEGIN IMMEDIATE")
-        max_seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM items").fetchone()[0]
-
-        # A cursor ahead of the server means the server lost history (e.g. a
-        # restore from backup). Resend everything rather than silently skip.
-        since = req.since if req.since <= max_seq else 0
-
-        next_seq = max_seq
-        rejected = []
-
-        for change in req.changes:
-            updated_at = timestamps.clamp_to_now(change.updated_at)
-            row = conn.execute(
-                "SELECT updated_at FROM items WHERE id = ?", (str(change.id),)
-            ).fetchone()
-            if row is not None:
-                # Last-write-wins: an equal-or-older write loses.
-                if timestamps.parse(row["updated_at"]) >= updated_at:
-                    rejected.append(change.id)
-                    continue
-
-            next_seq += 1
-            conn.execute(
-                """
-                INSERT INTO items
-                    (id, name, category, quantity, unit, updated_at, updated_by, seq)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    name       = excluded.name,
-                    category   = excluded.category,
-                    quantity   = excluded.quantity,
-                    unit       = excluded.unit,
-                    updated_at = excluded.updated_at,
-                    updated_by = excluded.updated_by,
-                    seq        = excluded.seq
-                """,
-                (
-                    str(change.id),
-                    change.name,
-                    change.category,
-                    change.quantity,
-                    change.unit,
-                    timestamps.format(updated_at),
-                    change.updated_by,
-                    next_seq,
-                ),
-            )
-
-        # Only now select what the client hasn't seen — including its own writes,
-        # which come back with their canonical server seq. Rejected rows are
-        # always returned too: the client may already be past their seq, and it
-        # needs the winning version to replace its losing local edit.
-        rejected_ids = list(dict.fromkeys(str(r) for r in rejected))
-        placeholders = ",".join("?" * len(rejected_ids))
-        id_clause = f" OR id IN ({placeholders})" if rejected_ids else ""
-        rows = conn.execute(
-            f"SELECT * FROM items WHERE seq > ?{id_clause} ORDER BY seq",
-            (since, *rejected_ids),
-        ).fetchall()
+        max_seq = _lock_and_read_max_seq(conn)
+        since = _effective_since(req.since, max_seq)
+        cursor, rejected = _apply_last_write_wins(
+            conn, req.changes, max_seq
+        )
+        rows = _rows_to_return(
+            conn, since, rejected
+        )
         conn.commit()
     finally:
         conn.close()
 
     changes = [Item(**dict(r)) for r in rows]
-    return SyncResponse(cursor=next_seq, changes=changes, rejected=rejected)
+    return SyncResponse(cursor=cursor, changes=changes, rejected=rejected)

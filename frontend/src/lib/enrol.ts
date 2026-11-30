@@ -5,10 +5,6 @@ import { API_URL } from './api'
 export class WrongPassphrase extends Error {}
 export class TooManyAttempts extends Error {}
 
-/**
- * Exchange the shared passphrase for a long-lived token and remember the user's
- * first name. Requires network — enrolment is the one online-only step.
- */
 export async function enrol(
   firstName: string,
   passphrase: string,

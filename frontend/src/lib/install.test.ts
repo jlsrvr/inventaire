@@ -10,14 +10,16 @@ function fakePrompt(outcome: 'accepted' | 'dismissed') {
   return event
 }
 
-// jsdom doesn't define it, so it can't be spied on.
-function setTouchPoints(n: number) {
+function setMaxTouchPoints(n: number) {
   Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => n })
 }
 
-afterEach(() => {
-  // Back to "no prompt held" between tests (the store is module-level).
+function releaseModuleLevelHeldPrompt() {
   void promptInstall()
+}
+
+afterEach(() => {
+  releaseModuleLevelHeldPrompt()
   vi.restoreAllMocks()
 })
 
@@ -25,7 +27,7 @@ describe('install', () => {
   it('holds the browser prompt instead of letting it show on its own', () => {
     const event = fakePrompt('accepted')
     expect(event.defaultPrevented).toBe(true)
-    expect(getInstallState()).toBe('available')
+    expect(getInstallState()).toBe('nativePromptHeld')
   })
 
   it('opens the native dialog once and reports the choice', async () => {
@@ -39,7 +41,7 @@ describe('install', () => {
   it('remembers an install made during this visit', () => {
     fakePrompt('accepted')
     window.dispatchEvent(new Event('appinstalled'))
-    expect(getInstallState()).toBe('installed')
+    expect(getInstallState()).toBe('installedThisVisit')
   })
 
   it('detects iPhones and touch iPads', () => {
@@ -47,9 +49,9 @@ describe('install', () => {
     expect(isIos()).toBe(true)
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh)')
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
-    setTouchPoints(5)
+    setMaxTouchPoints(5)
     expect(isIos()).toBe(true)
-    setTouchPoints(0)
+    setMaxTouchPoints(0)
     expect(isIos()).toBe(false)
   })
 

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-function subscribe(onChange: () => void) {
+function subscribeToConnectivityChanges(onChange: () => void) {
   window.addEventListener('online', onChange)
   window.addEventListener('offline', onChange)
   return () => {
@@ -9,7 +9,6 @@ function subscribe(onChange: () => void) {
   }
 }
 
-/** navigator.onLine, re-rendering whenever it changes. */
 export function useOnline(): boolean {
-  return useSyncExternalStore(subscribe, () => navigator.onLine)
+  return useSyncExternalStore(subscribeToConnectivityChanges, () => navigator.onLine)
 }

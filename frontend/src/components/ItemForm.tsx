@@ -19,32 +19,30 @@ export interface ItemFormValues {
   unit: string
 }
 
-/** Modifier l'article / Nouvel article, as a slide-up sheet. */
+const NO_CATEGORY_PICKED_YET = ''
+
 export function ItemForm({
   initial,
-  initialName,
+  newItemNamePrefill,
   onSave,
   onClose,
 }: {
   initial?: LocalItem
-  /** Prefills the name of a new article, e.g. with what was searched. */
-  initialName?: string
+  newItemNamePrefill?: string
   onSave: (values: ItemFormValues) => void
   onClose: () => void
 }) {
-  const [name, setName] = useState(initial?.name ?? initialName ?? '')
-  // A new article starts with no category: the user must pick one (DESIGN_GAP D5).
-  const [category, setCategory] = useState(initial?.category ?? '')
+  const [name, setName] = useState(initial?.name ?? newItemNamePrefill ?? '')
+  const [category, setCategory] = useState(initial?.category ?? NO_CATEGORY_PICKED_YET)
   const [quantityText, setQuantityText] = useState(toEditableQuantity(initial?.quantity ?? 1))
   const [unit, setUnit] = useState(initial?.unit ?? '')
   const qtyLabelId = useId()
 
   const quantity = parseQuantity(quantityText)
-  const canSave = name.trim() !== '' && category !== '' && quantity !== null
+  const canSave = name.trim() !== '' && category !== NO_CATEGORY_PICKED_YET && quantity !== null
 
-  // Warn (never block) when adding a name that already exists in that category.
   const searchName = normalise(name.trim())
-  const duplicate = useLiveQuery(
+  const duplicateToWarnAbout = useLiveQuery(
     async () =>
       !initial && searchName && category
         ? (await db.items.where('search_name').equals(searchName).toArray()).find(
@@ -93,9 +91,9 @@ export function ItemForm({
         </fieldset>
 
         <p aria-live="polite" className="m-0 empty:hidden">
-          {duplicate && (
+          {duplicateToWarnAbout && (
             <span className="block rounded-control bg-tint px-3 py-2 text-sm font-semibold text-primary-dark">
-              {strings.duplicateWarning(duplicate.name, categoryLabels[category as CategorySlug])}
+              {strings.duplicateWarning(duplicateToWarnAbout.name, categoryLabels[category as CategorySlug])}
             </span>
           )}
         </p>

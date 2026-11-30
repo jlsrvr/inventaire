@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, getMeta, setMeta, saveItem, adjustQuantity, type LocalItem } from '../db'
-import { sync, Unauthorized, SYNC_BATCH_SIZE, LAST_SYNCED_AT } from './sync'
+import { sync, Unauthorized, MAX_CHANGES_PER_SYNC, LAST_SYNCED_AT } from './sync'
 import type { ServerItem, SyncResponse } from '../api/types'
 
 beforeEach(async () => {
@@ -39,8 +39,11 @@ function serverRow(overrides: Partial<ServerItem> & { id: string }): ServerItem 
   }
 }
 
-/** The server's echo of exactly what we sent, as the real backend formats it. */
-function echo(row: LocalItem, seq: number): ServerItem {
+function spelledWithOffsetInsteadOfZ(isoString: string): string {
+  return new Date(isoString).toISOString().replace('Z', '+00:00')
+}
+
+function serverEchoOf(row: LocalItem, seq: number): ServerItem {
   return {
     id: row.id,
     name: row.name,
@@ -48,8 +51,7 @@ function echo(row: LocalItem, seq: number): ServerItem {
     category: row.category as ServerItem['category'],
     quantity: row.quantity,
     updated_by: row.updated_by,
-    // Spelled differently from what we stored, to prove we never compare strings.
-    updated_at: new Date(row.updated_at).toISOString().replace('Z', '+00:00'),
+    updated_at: spelledWithOffsetInsteadOfZ(row.updated_at),
     seq,
   }
 }
@@ -73,7 +75,7 @@ describe('sync', () => {
     const id = await saveItem({ name: 'Café', quantity: 3 }, 'John')
     const local = (await db.items.get(id))!
 
-    mockFetch({ cursor: 1, changes: [echo(local, 1)], rejected: [] })
+    mockFetch({ cursor: 1, changes: [serverEchoOf(local, 1)], rejected: [] })
     await sync('http://api.test')
 
     const row = await db.items.get(id)
@@ -84,7 +86,7 @@ describe('sync', () => {
   it('a second sync after the echo sends nothing', async () => {
     const id = await saveItem({ name: 'Café', quantity: 3 }, 'John')
     const local = (await db.items.get(id))!
-    mockFetch({ cursor: 1, changes: [echo(local, 1)], rejected: [] })
+    mockFetch({ cursor: 1, changes: [serverEchoOf(local, 1)], rejected: [] })
     await sync('http://api.test')
 
     const fetchMock = mockFetch({ cursor: 1, changes: [], rejected: [] })
@@ -129,19 +131,19 @@ describe('sync', () => {
     expect(row).not.toHaveProperty('synced_quantity')
   })
 
-  it('keeps a local edit made while the request was in flight', async () => {
+  it('keeps a local edit made while the request was in flight, still dirty for the next sync', async () => {
     const id = await saveItem({ name: 'Café', quantity: 3 }, 'John')
     const sentVersion = (await db.items.get(id))!
 
-    mockFetch(async () => {
-      // The user edits again while we wait for the server.
-      await db.items.update(id, {
+    const userEditsAgainWhileWaitingForServer = () =>
+      db.items.update(id, {
         name: 'Café moulu',
         updated_at: new Date(Date.parse(sentVersion.updated_at) + 1000).toISOString(),
       })
-      return { cursor: 1, changes: [echo(sentVersion, 1)], rejected: [] }
+    mockFetch(async () => {
+      await userEditsAgainWhileWaitingForServer()
+      return { cursor: 1, changes: [serverEchoOf(sentVersion, 1)], rejected: [] }
     })
-    // Second round (the rerun) should then push the newer edit.
     await sync('http://api.test')
 
     const row = await db.items.get(id)
@@ -193,7 +195,7 @@ describe('sync', () => {
   })
 
   it('sends a large outbox in batches', async () => {
-    const rows: LocalItem[] = Array.from({ length: SYNC_BATCH_SIZE + 1 }, (_, i) => ({
+    const rows: LocalItem[] = Array.from({ length: MAX_CHANGES_PER_SYNC + 1 }, (_, i) => ({
       id: `id-${i}`,
       name: `Item ${i}`,
       search_name: `item ${i}`,
@@ -211,6 +213,6 @@ describe('sync', () => {
     await sync('http://api.test')
 
     const sizes = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body as string).changes.length)
-    expect(sizes).toEqual([SYNC_BATCH_SIZE, 1])
+    expect(sizes).toEqual([MAX_CHANGES_PER_SYNC, 1])
   })
 })

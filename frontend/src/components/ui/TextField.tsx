@@ -1,6 +1,5 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
 
-/** Labelled 52px text input used in the sheets (Nom, Unité…). */
 export function TextField({
   label,
   hint,

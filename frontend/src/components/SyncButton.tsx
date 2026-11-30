@@ -2,7 +2,6 @@ import { strings } from '../strings'
 import type { SyncStatus } from '../lib/syncStatus'
 import { CloudOffIcon, CloudUpIcon } from './ui/icons'
 
-/** White header button that opens Synchronisation, with the unsent count as a badge. */
 export function SyncButton({
   status,
   pendingCount,

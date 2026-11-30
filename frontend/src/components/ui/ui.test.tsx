@@ -29,14 +29,14 @@ describe('Sheet', () => {
         <p>Contenu</p>
       </Sheet>,
     )
-    const dialog = screen.getByRole('dialog', { name: 'Aide' })
+    const dialogBackdrop = screen.getByRole('dialog', { name: 'Aide' })
 
     fireEvent.click(screen.getByText('Contenu'))
     expect(onClose).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: strings.close }))
     fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(dialog) // the backdrop is the dialog element itself
+    fireEvent.click(dialogBackdrop)
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 })

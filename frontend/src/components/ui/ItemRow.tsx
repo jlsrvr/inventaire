@@ -4,7 +4,6 @@ import type { LocalItem } from '../../db'
 import { Stepper } from './Stepper'
 import { EmptyTag, PendingIcon } from './marks'
 
-/** One article in the inventory list: name + marks, unit, and the − / + stepper. */
 export function ItemRow({
   item,
   onAdjust,

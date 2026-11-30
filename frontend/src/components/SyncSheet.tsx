@@ -23,10 +23,9 @@ function statusText(status: SyncStatus, pendingCount: number): { title: string; 
   }
 }
 
-/** Synchronisation sheet: status card, last send, and what is still waiting. */
 export function SyncSheet({
   status,
-  pending,
+  unsentNewestFirst,
   lastSyncedAt,
   onRetry,
   onReenrol,
@@ -34,15 +33,14 @@ export function SyncSheet({
   onClose,
 }: {
   status: SyncStatus
-  /** Unsent rows, newest change first. */
-  pending: LocalItem[]
+  unsentNewestFirst: LocalItem[]
   lastSyncedAt: string | undefined
   onRetry: () => void
   onReenrol: () => void
   onHelp: () => void
   onClose: () => void
 }) {
-  const { title, body } = statusText(status, pending.length)
+  const { title, body } = statusText(status, unsentNewestFirst.length)
   const action =
     status === 'unauthorized'
       ? { label: strings.reenrolAction, onClick: onReenrol }
@@ -72,14 +70,14 @@ export function SyncSheet({
         )}
       </div>
 
-      {pending.length > 0 && (
+      {unsentNewestFirst.length > 0 && (
         <section className="flex flex-col gap-2" aria-labelledby="sync-pending-title">
           <h3 id="sync-pending-title" className="m-0 flex items-center gap-2 text-[17px] font-extrabold">
-            <PendingIcon decorative />
+            <PendingIcon nextToPendingText />
             {strings.pending}
           </h3>
           <ul className="m-0 flex list-none flex-col rounded-card p-0 inset-ring inset-ring-divider-strong">
-            {pending.map((item) => (
+            {unsentNewestFirst.map((item) => (
               <li
                 key={item.id}
                 className="flex flex-col gap-0.5 border-b border-divider px-4 py-[11px] last:border-b-0"

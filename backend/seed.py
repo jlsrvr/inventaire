@@ -1,14 +1,3 @@
-"""Seed the items table from the chalet's paper inventory sheet.
-
-Only the item name, stock quantity, and unit were used (columns 1-3 of the
-source table) — the sheet's "besoin achat" / update-date columns were tracking
-the same thing our `quantity == 0` convention already does, so they're
-dropped. A blank quantity cell in the source became 0 here.
-
-Run with: uv run seed.py
-Add --force to seed even if the items table already has rows.
-"""
-
 import sys
 import uuid
 
@@ -16,9 +5,7 @@ import config
 import db
 import timestamps
 
-# (name, category, quantity, unit)
-SEED_ITEMS = [
-    # --- Cave ---
+CAVE = [
     ("Haricot vert", "alimentation", 1, None),
     ("Coq au vin", "alimentation", 1, None),
     ("Cassoulet confit", "alimentation", 2, None),
@@ -45,7 +32,9 @@ SEED_ITEMS = [
     ("Lait entier", "boissons", 0, "Litre"),
     ("Lait ½ écrème", "boissons", 3, "½ Litre"),
     ("Crème liquide", "alimentation", 3, "25 cl"),
-    # --- Placard petit déjeuner ---
+]
+
+PLACARD_PETIT_DEJEUNER = [
     ("Biscotte", "alimentation", 1.5, "paquet"),
     ("Pain grille", "alimentation", 1, "paquet"),
     ("Compote", "alimentation", 0, None),
@@ -72,7 +61,9 @@ SEED_ITEMS = [
     ("Poudre amande", "alimentation", 1, "sachet"),
     ("Cannelle", "alimentation", 1, "flacon"),
     ("Amande amère", "alimentation", 1, "flacon"),
-    # --- Placard du berger ---
+]
+
+PLACARD_DU_BERGER = [
     ("Riz basmati", "alimentation", 1, "paquet"),
     ("Risotto", "alimentation", 0.25, "paquet"),
     ("Polenta", "alimentation", 1, "paquet"),
@@ -106,7 +97,9 @@ SEED_ITEMS = [
     ("Chips", "alimentation", 0, None),
     ("TUC gateau apero", "alimentation", 0, None),
     ("Savane marbre chocolat", "alimentation", 0, None),
-    # --- Hygiène et pharmacie ---
+]
+
+HYGIENE_ET_PHARMACIE = [
     ("Papier toilette", "hygiene", 9, "rouleau"),
     ("Sopalin", "entretien", 3, "rouleau"),
     ("Mouchoir en papier", "hygiene", 3, "paquet"),
@@ -127,10 +120,16 @@ SEED_ITEMS = [
     ("Détartrant bouilloire", "entretien", 0, None),
     ("Crème main", "hygiene", 0, None),
     ("Stick lèvre", "hygiene", 0, None),
-    # --- Matériel ---
+]
+
+MATERIEL = [
     ("Pile AAA", "outils", 1, None),
     ("Clé à évier", "outils", 1, None),
 ]
+
+PAPER_SHEET_ITEMS = (
+    CAVE + PLACARD_PETIT_DEJEUNER + PLACARD_DU_BERGER + HYGIENE_ET_PHARMACIE + MATERIEL
+)
 
 
 def seed(force: bool = False) -> None:
@@ -145,9 +144,9 @@ def seed(force: bool = False) -> None:
             return
 
         next_seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM items").fetchone()[0]
-        now = timestamps.format(timestamps.now())
+        now = timestamps.to_js_iso_string(timestamps.now())
 
-        for name, category, quantity, unit in SEED_ITEMS:
+        for name, category, quantity, unit in PAPER_SHEET_ITEMS:
             next_seq += 1
             conn.execute(
                 """
@@ -168,7 +167,7 @@ def seed(force: bool = False) -> None:
             )
 
         conn.commit()
-        print(f"Seeded {len(SEED_ITEMS)} items into {config.DB_PATH}.")
+        print(f"Seeded {len(PAPER_SHEET_ITEMS)} items into {config.DB_PATH}.")
     finally:
         conn.close()
 

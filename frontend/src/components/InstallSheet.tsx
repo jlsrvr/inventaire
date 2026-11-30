@@ -3,10 +3,6 @@ import type { InstallMode } from '../hooks/useInstall'
 import { PrimaryButton } from './ui/PrimaryButton'
 import { Sheet } from './ui/Sheet'
 
-/**
- * « Installer l'application »: the native install dialog where the browser has
- * one (Chromium), otherwise the steps to add it to the home screen by hand.
- */
 export function InstallSheet({
   mode,
   onInstall,
